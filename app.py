@@ -1,13 +1,12 @@
-import json
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from flask import Flask, request, jsonify
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from signals.signal1_semantic import get_semantic_score
 from signals.signal2_stylometric import get_stylometric_score
 from scoring import combine_scores, get_verdict
+from audit import write_audit_entry, update_audit_entry, get_log
 
 app = Flask(__name__)
 
@@ -17,38 +16,6 @@ limiter = Limiter(
     default_limits=[],
     storage_uri="memory://"
 )
-
-AUDIT_LOG = Path(__file__).parent / "audit_log.json"
-
-
-def write_audit_entry(entry: dict):
-    if AUDIT_LOG.exists():
-        with open(AUDIT_LOG, "r") as f:
-            log = json.load(f)
-    else:
-        log = []
-    log.append(entry)
-    with open(AUDIT_LOG, "w") as f:
-        json.dump(log, f, indent=2)
-
-
-def get_log() -> list:
-    if not AUDIT_LOG.exists():
-        return []
-    with open(AUDIT_LOG, "r") as f:
-        return json.load(f)
-
-
-def update_audit_entry(submission_id: str, updates: dict) -> bool:
-    log = get_log()
-    for entry in log:
-        if entry.get("submission_id") == submission_id:
-            entry.update(updates)
-            with open(AUDIT_LOG, "w") as f:
-                json.dump(log, f, indent=2)
-            return True
-    return False
-
 
 @app.route("/api/submit", methods=["POST"])
 @limiter.limit("5 per minute;50 per day")
