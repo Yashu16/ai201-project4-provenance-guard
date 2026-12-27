@@ -1,4 +1,5 @@
 import os
+import json
 from groq import Groq
 from dotenv import load_dotenv
 
@@ -42,18 +43,18 @@ def get_semantic_score(text: str) -> float:
     client = _get_client()
 
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": text}
         ],
         temperature=0.0,
-        max_tokens=32,
+        max_completion_tokens=1024,
+        reasoning_effort="low"
     )
 
     raw = response.choices[0].message.content.strip()
 
-    import json
     parsed = json.loads(raw)
     score = float(parsed["score"])
 
