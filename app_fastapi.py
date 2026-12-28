@@ -1,6 +1,9 @@
 import uuid
 from datetime import datetime, timezone
-from fastapi import FastAPI,  HTTPException
+from fastapi import FastAPI,  HTTPException, Request
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 from pydantic import BaseModel
 from signals.signal1_semantic import get_semantic_score
 from signals.signal2_stylometric import get_stylometric_score
@@ -15,12 +18,17 @@ class AppealRequest(BaseModel):
     submission_id: str
     creator_id: str
     creator_reasoning: str
-    
+
+limiter = Limiter(key_func=get_remote_address)
 app = FastAPI()
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 # This below declaration registers the function below it under FastAPI routing table with 
 # declared request + path
 @app.post("/api/submit")
-def submit(req: SubmitRequest): # annotation inside submit declares the requirement that body sent by user must match schema
+@limiter.limit("5/minute;50/day")
+def submit(req: SubmitRequest, request: Request): # annotation inside submit declares the requirement that body sent by user must match schema
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code= 400, detail="Provide some text body, it can't be empty")
@@ -54,7 +62,8 @@ def submit(req: SubmitRequest): # annotation inside submit declares the requirem
     }
 
 @app.post("/api/appeal")
-def appeal(appreq: AppealRequest):
+@limiter.limit("3/minute")
+def appeal(appreq: AppealRequest, request: Request):
     if not appreq.creator_reasoning.strip():
         raise HTTPException(status_code=400, detail="Your reasoning cannot be empty!")
     
